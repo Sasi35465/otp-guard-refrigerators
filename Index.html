@@ -1,0 +1,980 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OTP Guard: Cold Room and Refrigeration Defense Simulation v0.4</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js"></script>
+  <style>
+    :root {
+      --bg: #050a14; --panel: #0b1424; --panel-2: #0f1c33; --border: #1d3152;
+      --text: #e6eef8; --muted: #8ea3c2; --cyan: #38bdf8; --green: #22c55e;
+      --amber: #f59e0b; --red: #ef4444; --violet: #a78bfa;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Segoe UI", system-ui, sans-serif; }
+    body { background: radial-gradient(circle at 50% 0%, #102446 0%, var(--bg) 62%); color: var(--text); padding: 20px 14px 56px; }
+    .app { max-width: 1180px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 14px; }
+    h1 { font-size: 1.5rem; color: var(--cyan); }
+    .sub { font-size: 0.9rem; color: var(--muted); max-width: 760px; }
+    .hud { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill { background: var(--panel); border: 1px solid var(--border); border-radius: 999px; padding: 6px 12px; font-size: 0.78rem; color: var(--muted); }
+    .pill strong { color: var(--text); font-variant-numeric: tabular-nums; }
+    .warn { background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.5); color: #fcd34d; border-radius: 10px; padding: 10px 12px; font-size: 0.85rem; margin-bottom: 14px; display: none; }
+    .shell { background: #060c18; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.5); margin-bottom: 14px; }
+    canvas#sim { display: block; width: 100%; height: 460px; }
+    .story-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; background: #091222; border-top: 1px solid var(--border); font-size: 0.88rem; }
+    .badge { font-size: 0.72rem; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: rgba(56,189,248,0.14); color: var(--cyan); white-space: nowrap; }
+    .grid-controls { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 14px; margin-bottom: 14px; }
+    @media (max-width: 900px) { .grid-controls { grid-template-columns: 1fr; } canvas#sim { height: 380px; } }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .card h2 { font-size: 0.96rem; margin-bottom: 10px; color: #f8fafc; }
+    .units { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .unit-btn { background: #0a1426; color: var(--muted); border: 1px solid var(--border); }
+    .unit-btn[aria-pressed="true"] { background: #0c3b57; color: #e0f2fe; border-color: #38bdf8; }
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    button { border: none; border-radius: 9px; padding: 9px 12px; font-weight: 700; font-size: 0.81rem; cursor: pointer; }
+    button:hover { filter: brightness(1.08); }
+    .b-cyan { background: #0284c7; color: #fff; }
+    .b-red { background: #dc2626; color: #fff; }
+    .b-green { background: #16a34a; color: #fff; }
+    .b-amber { background: #d97706; color: #fff; }
+    .b-violet { background: #7c3aed; color: #fff; }
+    .b-slate { background: #24344d; color: #e2e8f0; }
+    .auth-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    select, input { background: #060d1b; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 0.83rem; }
+    .toggle-row { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.82rem; color: var(--muted); margin-top: 10px; }
+    .toggle-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .telemetry-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; font-size: 0.8rem; }
+    .stat { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+    .stat span { color: var(--muted); display: block; font-size: 0.7rem; }
+    .stat strong { font-size: 0.96rem; font-variant-numeric: tabular-nums; }
+    canvas#spark { display: block; width: 100%; height: 90px; margin-top: 10px; border-radius: 10px; background: #091222; border: 1px solid var(--border); }
+    .chain-box { display: flex; flex-wrap: wrap; gap: 6px; max-height: 170px; overflow: auto; }
+    .blk { background: #071020; border: 1px solid #24385c; border-radius: 8px; padding: 6px 8px; font-size: 0.72rem; font-family: ui-monospace, monospace; min-width: 170px; }
+    .blk div { overflow-wrap: anywhere; }
+    .blk.ok { border-color: rgba(34,197,94,0.55); color: #86efac; }
+    .blk.err { border-color: rgba(239,68,68,0.65); color: #fca5a5; }
+    .blk.info { border-color: rgba(56,189,248,0.55); color: #7dd3fc; }
+    .note { font-size: 0.78rem; color: var(--muted); margin-top: 12px; line-height: 1.5; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1>OTP Guard: Cold Room and Refrigeration Defense Simulation</h1>
+      <p class="sub">Three refrigeration units behind one OTP Guard. One-way telemetry, per-unit challenge-response authorization (HMAC-SHA256), single-use counters, exponential backoff, cooling and alarms that work without the guard, and a verifiable SHA-256 audit chain.</p>
+    </div>
+    <div class="hud">
+      <div class="pill">Unit: <strong id="hUnit">WC-1</strong></div>
+      <div class="pill">Next counter: <strong id="hCtr">1</strong></div>
+      <div class="pill">Fails: <strong id="hFails">0/10</strong></div>
+      <div class="pill">Log: <strong id="hChain" style="color:var(--green)">VERIFIED</strong></div>
+      <div class="pill">Spoilage risk: <strong id="hRisk" style="color:var(--green)">LOW</strong></div>
+    </div>
+  </header>
+
+  <div id="warn" class="warn"></div>
+
+  <div class="shell">
+    <canvas id="sim"></canvas>
+    <div class="story-bar">
+      <span id="storyText" aria-live="polite">Ready. Three units hold their setpoints. The remote write path is physically absent.</span>
+      <span class="badge" id="storyBadge">SIM v0.4</span>
+    </div>
+  </div>
+
+  <div class="grid-controls">
+    <div class="card">
+      <h2>Units and scenarios</h2>
+      <div class="units" role="group" aria-label="Select unit">
+        <button class="unit-btn" data-idx="0" aria-pressed="true">WC-1 Walk-in freezer</button>
+        <button class="unit-btn" data-idx="1" aria-pressed="false">CR-2 Cold room (chiller)</button>
+        <button class="unit-btn" data-idx="2" aria-pressed="false">RF-3 Large reach-in fridge</button>
+      </div>
+      <div class="btns">
+        <button class="b-cyan" id="btnTour">Guided tour</button>
+        <button class="b-cyan" id="btnTelemetry">1. One-way telemetry</button>
+        <button class="b-red" id="btnAttack">2. Cloud write (+10 °C)</button>
+        <button class="b-green" id="btnAuth">3. Technician authorizes</button>
+        <button class="b-amber" id="btnReplay">4. Replay last code</button>
+        <button class="b-violet" id="btnSwap">5. Bind-swap attack</button>
+        <button class="b-slate" id="btnMistype">6. Mistyped code</button>
+        <button class="b-slate" id="btnDoor">Open / close door</button>
+        <button class="b-slate" id="btnAdmin">Admin reset</button>
+        <button class="b-slate" id="btnVerify">Verify log</button>
+        <button class="b-slate" id="btnTamper">Tamper log</button>
+        <button class="b-slate" id="btnReset">Reset</button>
+      </div>
+      <div class="auth-row">
+        <select id="cmdAction" aria-label="Command">
+          <option value="SET_SETPOINT">SET_SETPOINT (°C)</option>
+          <option value="SET_ALARM">SET_ALARM (ON/OFF)</option>
+        </select>
+        <input id="cmdVal" type="text" value="-18" style="width:110px;" aria-label="Command value" />
+      </div>
+      <div class="toggle-row">
+        <label><input type="checkbox" id="chkPower" checked /> OTP Guard powered</label>
+        <label><input type="checkbox" id="chkCloud" /> Cloud session compromised</label>
+        <label><input type="checkbox" id="chkWaves" /> Continuous attack waves</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 id="sUnitName">Walk-in freezer (WC-1)</h2>
+      <div class="telemetry-grid">
+        <div class="stat"><span>Air temperature</span><strong id="sTemp">-20.0 °C</strong></div>
+        <div class="stat"><span>Setpoint (allowed range)</span><strong id="sSet">-20 °C</strong></div>
+        <div class="stat"><span>Compressor</span><strong id="sComp">OFF</strong></div>
+        <div class="stat"><span>Door</span><strong id="sDoor">Closed</strong></div>
+        <div class="stat"><span>Backoff remaining</span><strong id="sBackoff">0 s</strong></div>
+        <div class="stat"><span>Last accepted command</span><strong id="sLast">none</strong></div>
+      </div>
+      <canvas id="spark" aria-label="Temperature history for the selected unit"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Hash-chained audit log (SHA-256, newest first)</h2>
+    <div class="chain-box" id="chainBox"></div>
+    <p class="note">
+      Teaching simulation only. The demo keys are visible in this source file, so the authorization protects nothing here and this is not a certified product.
+      Real deployments store keys in a secure element, keep the log in tamper-protected storage, forward it to the monitoring side read-only, and must be validated against refrigeration safety requirements and independent security testing.
+      Requires an HTTPS page or localhost, because WebCrypto is used.
+    </p>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------- Constants ----------
+  const DEMO_KEY = "DEMO-ONLY-not-for-production";
+  const MAX_FAILS = 10;               // demo value; SRS SR-14 threshold is TBD
+  const LEAK = 0.00015;               // heat leak per frame, scaled by (ambient - air)
+  const DOOR_MULT = 4;                // door open multiplies heat leak
+  const DOOR_FRAMES = 720;            // about 12 s at 60 fps
+  const COOL = 0.04;                  // compressor cooling per frame
+  const HYST = 0.5;                   // compressor hysteresis band, +/- degrees
+  const HIGH_MARGIN = 4;              // high-temperature alarm when air > setpoint + 4
+  const HIGH_CLEAR = 2;               // alarm clears below setpoint + 2
+  const GENESIS = "0".repeat(64);
+  const CANCEL = Symbol("cancel");
+  const enc = new TextEncoder();
+  const $ = id => document.getElementById(id);
+  const animeOK = typeof anime !== "undefined";
+  const cryptoOK = !!(window.crypto && window.crypto.subtle);
+
+  const UNIT_DEFS = [
+    { id: "WC-1", name: "Walk-in freezer",      min: -25, max: -15, sp: -20, amb: 26 },
+    { id: "CR-2", name: "Cold room (chiller)",  min: 0,   max: 6,   sp: 3,   amb: 24 },
+    { id: "RF-3", name: "Large reach-in fridge", min: 1,  max: 5,   sp: 4,   amb: 25 }
+  ];
+
+  if (!animeOK || !cryptoOK) {
+    const w = $("warn");
+    w.style.display = "block";
+    w.textContent = !cryptoOK
+      ? "WebCrypto is unavailable. Open this page over HTTPS or localhost; authorization cannot run otherwise."
+      : "Anime.js failed to load (check your network). Animations are disabled, but the logic still works.";
+  }
+
+  function makeUnit(d) {
+    return {
+      ...d,
+      key: `${DEMO_KEY}|${d.id}`,      // unique key per unit (SR-22 in demo form)
+      setpoint: d.sp, temp: d.sp,
+      comp: false, door: false, doorFrames: 0,
+      alarmEnabled: true, alarmHigh: false,
+      devCtr: 1,                       // next expected counter; persists across power cycles
+      lastValid: null,                 // last accepted command, used for replay demo
+      fails: 0, lockedOut: false,      // lockout is non-volatile (needs admin reset)
+      lockedUntil: 0,                  // backoff is volatile and resets on power cycle
+      history: Array(90).fill(d.sp)
+    };
+  }
+
+  // ---------- Canvas setup ----------
+  const canvas = $("sim");
+  const ctx = canvas.getContext("2d");
+  const spark = $("spark");
+  const sctx = spark.getContext("2d");
+  let W = 640, H = 460, dpr = 1;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const r = canvas.getBoundingClientRect();
+    W = Math.max(480, r.width);
+    H = Math.max(340, r.height);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const sr = spark.getBoundingClientRect();
+    spark.width = Math.round(sr.width * dpr);
+    spark.height = Math.round(sr.height * dpr);
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+
+  // ---------- State ----------
+  const S = {
+    units: UNIT_DEFS.map(makeUnit),
+    sel: 0,
+    powered: true,
+    cloudCompromised: false,
+    attackTimer: null,
+    busy: false,
+    tourToken: 0,
+    chain: [], chainStatus: { ok: true, at: null }, logQueue: Promise.resolve(),
+    packets: [], particles: [],
+    glow: { ctrl: 0, guard: 0, diode: 0 },
+    tech: { visible: false, x: 0, opacity: 0, press: 0 },
+    tick: 0
+  };
+  const U = () => S.units[S.sel];
+
+  // ---------- Crypto ----------
+  async function sha256Hex(text) {
+    const d = await crypto.subtle.digest("SHA-256", enc.encode(text));
+    return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  const keyCache = new Map();
+  async function hmacKey(unit) {
+    if (!keyCache.has(unit.id)) {
+      keyCache.set(unit.id, crypto.subtle.importKey(
+        "raw", enc.encode(unit.key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
+      ));
+    }
+    return keyCache.get(unit.id);
+  }
+
+  // HMAC-SHA256 with RFC 4226 dynamic truncation to 6 digits.
+  async function respond(unit, challenge) {
+    const key = await hmacKey(unit);
+    const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(challenge)));
+    const o = sig[sig.length - 1] & 0x0f;
+    const bin = ((sig[o] & 0x7f) << 24) | ((sig[o + 1] & 0xff) << 16) | ((sig[o + 2] & 0xff) << 8) | (sig[o + 3] & 0xff);
+    return String(bin % 1000000).padStart(6, "0");
+  }
+
+  // Binds unit, counter, operation, and value (SR-13).
+  const challengeFor = (unit, ctr, action, value) => `${unit.id}|${ctr}|${action}|${value}`;
+
+  // ---------- Validation and gating ----------
+  function validate(unit, action, raw) {
+    const s = String(raw).trim();
+    if (action === "SET_SETPOINT") {
+      const n = Number(s);
+      if (s === "" || !Number.isFinite(n)) return { ok: false, msg: "Setpoint is not a number." };
+      if (n < unit.min || n > unit.max) {
+        return { ok: false, msg: `${unit.id} setpoint must be ${unit.min} to ${unit.max} °C. The guard refuses out-of-range values even with a valid code.` };
+      }
+      return { ok: true, value: String(n) };
+    }
+    if (action === "SET_ALARM") {
+      const u = s.toUpperCase();
+      if (u !== "ON" && u !== "OFF") return { ok: false, msg: "High-temperature alarm value must be ON or OFF." };
+      return { ok: true, value: u };
+    }
+    return { ok: false, msg: "Unknown command." };
+  }
+
+  function gate(unit) {
+    if (!S.powered) return "OTP Guard unpowered: authorization unavailable. Cooling and alarms continue at the current setpoint (fail-open).";
+    if (unit.lockedOut) return `${unit.id} is locked out after repeated failures. Local administrator reset required.`;
+    const left = unit.lockedUntil - Date.now();
+    if (left > 0) return `${unit.id} backoff active: next attempt accepted in ${Math.ceil(left / 1000)} s.`;
+    return null;
+  }
+
+  // ---------- Hash-chained audit log (serialized) ----------
+  function enqueue(fn) {
+    S.logQueue = S.logQueue.then(fn).catch(err => console.error(err));
+    return S.logQueue;
+  }
+
+  function logEvent(type, text, kind = "info") {
+    return enqueue(async () => {
+      const idx = S.chain.length + 1;
+      const prev = S.chain.length ? S.chain[S.chain.length - 1].hash : GENESIS;
+      const hash = await sha256Hex(`${prev}|${idx}|${type}|${text}`);
+      S.chain.push({ idx, type, text, prev, hash, kind });
+      renderChain();
+    });
+  }
+
+  async function verifyChain() {
+    let prev = GENESIS;
+    for (const e of S.chain) {
+      const h = await sha256Hex(`${prev}|${e.idx}|${e.type}|${e.text}`);
+      if (e.prev !== prev || e.hash !== h) return { ok: false, at: e.idx };
+      prev = e.hash;
+    }
+    return { ok: true, at: null };
+  }
+
+  async function verifyLog() {
+    await S.logQueue;
+    S.chainStatus = await verifyChain();
+    renderChain();
+    if (S.chainStatus.ok) say(`Hash chain verified: ${S.chain.length} entries intact.`, "VERIFIED", "var(--green)");
+    else say(`Integrity failure at entry #${S.chainStatus.at}: stored text no longer matches its hash.`, "TAMPERED", "var(--red)");
+  }
+
+  async function tamperLog() {
+    await S.logQueue;
+    if (!S.chain.length) return say("Log is empty. Run an action first.", "NO DATA", "var(--amber)");
+    const e = S.chain[Math.floor(S.chain.length / 2)];
+    e.text += " [edited]";            // alter the text, keep the stored hash
+    await verifyLog();
+  }
+
+  function renderChain() {
+    const box = $("chainBox");
+    box.textContent = "";
+    S.chain.slice(-40).reverse().forEach((e, i) => {
+      const d = document.createElement("div");
+      const isBad = !S.chainStatus.ok && e.idx === S.chainStatus.at;
+      d.className = `blk ${isBad ? "err" : e.kind}`;
+      const title = document.createElement("div");
+      title.textContent = `#${e.idx} ${e.type}`;
+      const body = document.createElement("div");
+      body.textContent = e.text;
+      const hash = document.createElement("div");
+      hash.textContent = `${e.prev.slice(0, 8)}… → ${e.hash.slice(0, 8)}…`;
+      d.append(title, body, hash);
+      box.appendChild(d);
+      if (i === 0 && animeOK) anime({ targets: d, opacity: [0, 1], translateY: [-6, 0], duration: 350, easing: "easeOutQuad" });
+    });
+    updateHud();
+  }
+
+  // ---------- UI ----------
+  function say(text, badge, color = "var(--cyan)") {
+    $("storyText").textContent = text;
+    const b = $("storyBadge");
+    b.textContent = badge;
+    b.style.color = color;
+  }
+
+  function updateHud() {
+    const u = U();
+    $("hUnit").textContent = u.id;
+    $("hCtr").textContent = u.devCtr;
+    $("hFails").textContent = `${u.fails}/${MAX_FAILS}`;
+    const ch = $("hChain");
+    ch.textContent = S.chainStatus.ok ? "VERIFIED" : `TAMPERED @#${S.chainStatus.at}`;
+    ch.style.color = S.chainStatus.ok ? "var(--green)" : "var(--red)";
+
+    const anyAlarm = S.units.some(x => x.alarmHigh);
+    const anyWarm = S.units.some(x => x.temp > x.max + 0.5);
+    const risk = anyAlarm ? "HIGH" : anyWarm ? "MED" : "LOW";
+    const r = $("hRisk");
+    r.textContent = risk;
+    r.style.color = risk === "LOW" ? "var(--green)" : risk === "MED" ? "var(--amber)" : "var(--red)";
+
+    $("sUnitName").textContent = `${u.name} (${u.id})`;
+    $("sTemp").textContent = `${u.temp.toFixed(1)} °C`;
+    $("sSet").textContent = `${u.setpoint} °C (${u.min} to ${u.max})`;
+    $("sComp").textContent = u.comp ? "ON" : "OFF";
+    $("sDoor").textContent = u.door ? "OPEN" : "Closed";
+    const left = Math.max(0, Math.ceil((u.lockedUntil - Date.now()) / 1000));
+    $("sBackoff").textContent = `${left} s`;
+    $("sLast").textContent = u.lastValid ? `#${u.lastValid.counter} ${u.lastValid.action}=${u.lastValid.value}` : "none";
+  }
+
+  function selectUnit(i) {
+    S.sel = i;
+    document.querySelectorAll(".unit-btn").forEach((b, j) => b.setAttribute("aria-pressed", String(j === i)));
+    const u = U();
+    if (u.id === "WC-1" && $("cmdVal").value === "") $("cmdVal").value = String(u.setpoint);
+    updateHud();
+  }
+
+  // ---------- Animation helpers ----------
+  function flash(key) {
+    if (!animeOK) return;
+    anime({ targets: S.glow, [key]: [1, 0], duration: 900, easing: "easeOutQuad" });
+  }
+
+  function burst(x, y, color, n = 16) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const d = 30 + Math.random() * 50;
+      const p = { x, y, color, opacity: 1 };
+      S.particles.push(p);
+      if (animeOK) {
+        anime({
+          targets: p, x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, opacity: 0,
+          duration: 700 + Math.random() * 400, easing: "easeOutExpo",
+          complete: () => { S.particles = S.particles.filter(q => q !== p); }
+        });
+      }
+    }
+  }
+
+  function addPacket(points, color, label) {
+    const p = { points, t: 0, color, label };
+    S.packets.push(p);
+    return p;
+  }
+  const removePacket = p => { S.packets = S.packets.filter(q => q !== p); };
+
+  function along(points, t) {
+    const n = points.length - 1;
+    const f = Math.min(0.9999, Math.max(0, t)) * n;
+    const i = Math.floor(f), u = f - i;
+    const a = points[i], b = points[i + 1];
+    return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+  }
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  function walkTech() {
+    return new Promise(resolve => {
+      const L = layout();
+      const endX = L.guard.x - 12;
+      const startX = Math.max(8, endX - 130);
+      S.tech.visible = true;
+      S.tech.opacity = 1;
+      S.tech.x = startX;
+      if (!animeOK) { S.tech.x = endX; return resolve(); }
+      anime({
+        targets: S.tech, x: endX, duration: 1600, easing: "easeInOutCubic",
+        complete: () => anime({ targets: S.tech, press: [0, 1, 0], duration: 600, easing: "easeOutQuad", complete: resolve })
+      });
+    });
+  }
+
+  function hideTech() {
+    if (!animeOK) { S.tech.visible = false; return; }
+    anime({ targets: S.tech, opacity: 0, duration: 500, delay: 400, easing: "linear", complete: () => { S.tech.visible = false; } });
+  }
+
+  // ---------- Layout ----------
+  function layout() {
+    const pad = Math.max(14, W * 0.02);
+    const gap = 12;
+    const uw = Math.min(250, W * 0.3);
+    const rowH = (H - pad * 2 - gap * 2) / 3;
+    const units = S.units.map((u, i) => ({ x: pad, y: pad + i * (rowH + gap), w: uw, h: rowH, u }));
+    const gw = Math.min(220, W * 0.24);
+    const guard = { x: W / 2 - gw / 2, y: pad, w: gw, h: H - pad * 2 };
+    const cloud = { x: W - pad - uw, y: pad, w: uw, h: rowH * 1.25 };
+    return {
+      units, guard, cloud,
+      wallX: (guard.x + guard.w + cloud.x) / 2,
+      cloudReadY: cloud.y + cloud.h * 0.35,
+      cloudWriteY: cloud.y + cloud.h * 0.75
+    };
+  }
+
+  // ---------- Actions ----------
+  function sendTelemetry() {
+    const u = U();
+    if (!S.powered) {
+      return say("Guard unpowered: telemetry is stopped. The unit keeps cooling and alarming (fail-open).", "FAIL-OPEN", "var(--green)");
+    }
+    const L = layout();
+    const r = L.units[S.sel];
+    const readY = r.y + r.h * 0.35;
+    const p = addPacket([
+      { x: r.x + r.w, y: readY },
+      { x: L.guard.x, y: readY },
+      { x: L.guard.x + L.guard.w, y: L.cloudReadY },
+      { x: L.cloud.x, y: L.cloudReadY }
+    ], "#38bdf8", "T");
+    if (animeOK) anime({ targets: p, t: 1, duration: 2400, easing: "linear", complete: () => removePacket(p) });
+    else removePacket(p);
+    logEvent("READ_1WAY", `${u.id} temperature frame sent to dashboard`, "info");
+    say(`${u.id} telemetry crosses the one-way diode. Nothing can travel back.`, "1-WAY READ", "var(--cyan)");
+  }
+
+  function cloudWriteAttempt() {
+    const u = U();
+    const L = layout();
+    const p = addPacket([{ x: L.cloud.x, y: L.cloudWriteY }, { x: L.wallX + 6, y: L.cloudWriteY }], "#ef4444", "+10");
+    if (animeOK) {
+      anime.timeline({ easing: "easeInOutQuad" })
+        .add({ targets: p, t: 1, duration: 900, complete: () => { flash("diode"); burst(L.wallX, L.cloudWriteY, "#ef4444", 18); } })
+        .add({ targets: p, t: 0, duration: 700, easing: "easeOutQuad", complete: () => removePacket(p) });
+    } else {
+      removePacket(p);
+    }
+    const origin = S.cloudCompromised ? "compromised cloud session" : "remote user";
+    logEvent("CLOUD_WRITE_BLOCKED", `${u.id}: +10 °C write from ${origin} rejected at diode`, "err");
+    say(
+      S.cloudCompromised
+        ? `Attacker holds a valid cloud session for ${u.id}. The write still hits the diode and bounces: no write path exists.`
+        : `Remote +10 °C write to ${u.id} bounced off the one-way diode. No write path exists.`,
+      "BLOCKED", "var(--red)"
+    );
+  }
+
+  function toggleDoor() {
+    const u = U();
+    if (u.door) {
+      u.door = false; u.doorFrames = 0;
+      logEvent("DOOR_CLOSED", `${u.id} door closed manually`, "info");
+      return say(`${u.id} door closed. The air temperature starts recovering.`, "READY", "var(--green)");
+    }
+    u.door = true;
+    u.doorFrames = DOOR_FRAMES;
+    logEvent("DOOR_OPEN", `${u.id} door opened: warm air enters`, "info");
+    say(`${u.id} door open. Warm air enters. The unit's own alarm still works without the guard.`, "DOOR OPEN", "var(--amber)");
+    updateHud();
+  }
+
+  async function technicianAuthorize(action, raw, mistype = false) {
+    if (S.busy) return say("Another authorization is in progress.", "BUSY", "var(--amber)");
+    const u = U();
+    const v = validate(u, action, raw);
+    if (!v.ok) return say(v.msg, "INVALID INPUT", "var(--amber)");
+    const blocked = gate(u);
+    if (blocked) { logEvent("GATE_BLOCK", blocked, "info"); return say(blocked, "BLOCKED", "var(--red)"); }
+    S.busy = true;
+    try {
+      await walkTech();
+      const ctr = u.devCtr;
+      let resp = await respond(u, challengeFor(u, ctr, action, v.value));
+      if (mistype) resp = resp === "000000" ? "111111" : "000000";
+      await submit(u, action, v.value, resp, mistype ? "mistyped code" : null);
+    } finally {
+      S.busy = false;
+      hideTech();
+    }
+  }
+
+  async function submit(u, action, value, response, hint) {
+    const v = validate(u, action, value);
+    if (!v.ok) return say(v.msg, "INVALID INPUT", "var(--amber)");
+    const blocked = gate(u);
+    if (blocked) { logEvent("GATE_BLOCK", blocked, "info"); return say(blocked, "BLOCKED", "var(--red)"); }
+
+    const ctrUsed = u.devCtr;
+    const expected = await respond(u, challengeFor(u, ctrUsed, action, v.value));
+    if (u.devCtr !== ctrUsed) return reject(u, "stale: counter advanced during the check");
+    if (response === expected) return accept(u, action, v.value, response);
+    return reject(u, hint || "code does not match the current challenge");
+  }
+
+  function accept(u, action, value, response) {
+    const ctr = u.devCtr;
+    u.devCtr += 1;
+    u.fails = 0;
+    u.lockedUntil = 0;
+    u.lastValid = { action, value, response, counter: ctr };
+    if (action === "SET_SETPOINT") {
+      u.setpoint = Number(value);
+    } else {
+      u.alarmEnabled = value === "ON";
+      if (!u.alarmEnabled) u.alarmHigh = false;
+    }
+    flash("guard");
+    flash("ctrl");
+    const L = layout();
+    const r = L.units[S.units.indexOf(u)];
+    burst(L.guard.x + L.guard.w / 2, L.guard.y + L.guard.h / 2, "#22c55e", 18);
+    const p = addPacket([{ x: L.guard.x, y: r.y + r.h * 0.72 }, { x: r.x + r.w, y: r.y + r.h * 0.72 }], "#22c55e", "OK");
+    if (animeOK) anime({ targets: p, t: 1, duration: 1000, easing: "easeInOutSine", complete: () => removePacket(p) });
+    logEvent("AUTH_OK", `${u.id} counter #${ctr}: ${action}=${value}`, "ok");
+    updateHud();
+    say(`${u.id} verified and applied ${action} = ${value}. Counter advanced to ${u.devCtr}.`, "VERIFIED", "var(--green)");
+  }
+
+  function reject(u, hint) {
+    u.fails += 1;
+    flash("guard");
+    if (u.fails >= MAX_FAILS) {
+      u.lockedOut = true;
+      logEvent("LOCKOUT", `${u.id}: ${MAX_FAILS} consecutive failures`, "err");
+      updateHud();
+      return say(`${u.id} locked out after ${MAX_FAILS} consecutive failures. Local administrator reset required.`, "LOCKOUT", "var(--red)");
+    }
+    const wait = Math.min(300, 2 ** u.fails);
+    u.lockedUntil = Date.now() + wait * 1000;
+    logEvent("AUTH_FAIL", `${u.id}: ${hint} (${u.fails}/${MAX_FAILS}), backoff ${wait} s`, "err");
+    updateHud();
+    say(`${u.id} rejected (${hint}). Failure ${u.fails}/${MAX_FAILS}; backoff ${wait} s.`, "AUTH FAIL", "var(--amber)");
+  }
+
+  function replayAttack() {
+    const u = U();
+    if (!u.lastValid) return say(`No captured code for ${u.id} yet. Authorize a command first.`, "NO CAPTURE", "var(--amber)");
+    submit(u, u.lastValid.action, u.lastValid.value, u.lastValid.response, "captured code was already consumed");
+  }
+
+  async function swapAttack() {
+    const u = U();
+    const action = $("cmdAction").value;
+    const v = validate(u, action, $("cmdVal").value);
+    if (!v.ok) return say(v.msg, "INVALID INPUT", "var(--amber)");
+    // The attacker observes the code a technician would enter for this command and value...
+    const observed = await respond(u, challengeFor(u, u.devCtr, action, v.value));
+    // ...then tries to spend it on a different command.
+    const other = action === "SET_ALARM"
+      ? { action: "SET_SETPOINT", value: String(u.setpoint) }
+      : { action: "SET_ALARM", value: "OFF" };
+    submit(u, other.action, other.value, observed, "code is bound to a different command");
+  }
+
+  function adminReset() {
+    if (!S.powered) return say("Admin reset needs the guard powered.", "UNAVAILABLE", "var(--amber)");
+    const u = U();
+    u.lockedOut = false;
+    u.fails = 0;
+    u.lockedUntil = 0;
+    flash("guard");
+    logEvent("ADMIN_RESET", `${u.id}: local administrator cleared lockout`, "ok");
+    updateHud();
+    say(`${u.id} lockout cleared by local administrator. Counter is unchanged.`, "READY", "var(--green)");
+  }
+
+  function onPowerChange() {
+    S.powered = $("chkPower").checked;
+    if (!S.powered) {
+      logEvent("GUARD_UNPOWERED", "fail-open: cooling and alarms continue, authorization disabled", "info");
+      say("OTP Guard lost power. Cooling and alarms continue on every unit. Authorization is unavailable.", "FAIL-OPEN", "var(--green)");
+    } else {
+      S.units.forEach(u => { u.fails = 0; u.lockedUntil = 0; });   // backoff is volatile
+      const counters = S.units.map(u => `${u.id} #${u.devCtr}`).join(", ");
+      logEvent("GUARD_POWERED", `power restored; counters persisted: ${counters}`, "ok");
+      say("OTP Guard powered again. Counters survived the power cycle.", "READY", "var(--green)");
+    }
+    updateHud();
+  }
+
+  function onCloudChange() {
+    S.cloudCompromised = $("chkCloud").checked;
+  }
+
+  function updateWaves() {
+    const on = $("chkWaves").checked;
+    if (on && !S.attackTimer) S.attackTimer = setInterval(cloudWriteAttempt, 2600);
+    if (!on && S.attackTimer) { clearInterval(S.attackTimer); S.attackTimer = null; }
+  }
+
+  // ---------- Physics (runs with or without the guard) ----------
+  function stepUnit(u) {
+    if (u.door) {
+      u.doorFrames -= 1;
+      if (u.doorFrames <= 0) {
+        u.door = false;
+        logEvent("DOOR_AUTO_CLOSED", `${u.id} door closed after timeout`, "info");
+      }
+    }
+    if (!u.comp && u.temp > u.setpoint + HYST) u.comp = true;
+    else if (u.comp && u.temp < u.setpoint - HYST) u.comp = false;
+
+    const leak = LEAK * (u.door ? DOOR_MULT : 1);
+    u.temp += (u.amb - u.temp) * leak - (u.comp ? COOL : 0);
+
+    if (u.alarmEnabled) {
+      if (!u.alarmHigh && u.temp > u.setpoint + HIGH_MARGIN) {
+        u.alarmHigh = true;
+        logEvent("HIGH_TEMP", `${u.id} air ${u.temp.toFixed(1)} °C above setpoint ${u.setpoint} °C`, "err");
+      } else if (u.alarmHigh && u.temp < u.setpoint + HIGH_CLEAR) {
+        u.alarmHigh = false;
+        logEvent("HIGH_TEMP_CLEAR", `${u.id} air back within range`, "ok");
+      }
+    }
+  }
+
+  // ---------- Drawing ----------
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function boxFrame(b, title, tag, color, glow, dim = false) {
+    ctx.save();
+    ctx.globalAlpha = dim ? 0.5 : 1;
+    rr(b.x, b.y, b.w, b.h, 14);
+    ctx.fillStyle = "#0d182d";
+    ctx.fill();
+    ctx.lineWidth = 2 + glow * 2;
+    ctx.strokeStyle = glow > 0.3 ? "#ffffff" : color;
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.font = "700 11px system-ui";
+    ctx.fillText(tag, b.x + 12, b.y + 22);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "700 14px system-ui";
+    ctx.fillText(title, b.x + 12, b.y + 42);
+    ctx.restore();
+  }
+
+  function drawUnit(r, selected) {
+    const u = r.u;
+    const color = u.alarmHigh ? "#ef4444" : u.comp ? "#38bdf8" : "#22c55e";
+    boxFrame(r, u.name, `${u.id}  ${u.comp ? "COMPRESSOR ON" : "COMPRESSOR OFF"}`, color, selected ? 0.6 : 0);
+    ctx.fillStyle = u.alarmHigh ? "#fca5a5" : "#38bdf8";
+    ctx.font = "800 24px system-ui";
+    ctx.fillText(`${u.temp.toFixed(1)} °C`, r.x + 12, r.y + 80);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "600 11px system-ui";
+    let s = `Set ${u.setpoint} °C`;
+    if (u.door) s += "  DOOR OPEN";
+    if (u.alarmHigh) s += "  HIGH TEMP";
+    ctx.fillText(s, r.x + 12, r.y + r.h - 12);
+    if (selected) {
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.5;
+      rr(r.x - 4, r.y - 4, r.w + 8, r.h + 8, 16);
+      ctx.stroke();
+    }
+  }
+
+  function drawGuard(g) {
+    const tag = !S.powered ? "UNPOWERED: FAIL-OPEN" : "HARDWARE GATE";
+    const color = !S.powered ? "#94a3b8" : "#f59e0b";
+    boxFrame(g, "OTP Guard Core", tag, color, S.glow.guard, !S.powered);
+    ctx.font = "600 11px ui-monospace, monospace";
+    let y = g.y + 72;
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText("Per-unit state:", g.x + 12, y);
+    y += 18;
+    S.units.forEach(u => {
+      const backoff = Date.now() < u.lockedUntil;
+      ctx.fillStyle = u.lockedOut ? "#fca5a5" : backoff ? "#fcd34d" : "#86efac";
+      ctx.fillText(`${u.id} next #${u.devCtr}`, g.x + 12, y);
+      y += 16;
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillText(`  fails ${u.fails}/${MAX_FAILS}${u.lockedOut ? " LOCKED" : ""}`, g.x + 12, y);
+      y += 22;
+    });
+    ctx.fillStyle = "#64748b";
+    ctx.font = "600 10px system-ui";
+    ctx.fillText("Each unit: own key,", g.x + 12, g.y + g.h - 40);
+    ctx.fillText("counter, lockout state", g.x + 12, g.y + g.h - 26);
+  }
+
+  function drawCloud(c) {
+    boxFrame(
+      c, "Cloud Dashboard",
+      S.cloudCompromised ? "SESSION COMPROMISED: READ ONLY" : "UNTRUSTED READ",
+      S.cloudCompromised ? "#ef4444" : "#38bdf8", 0
+    );
+    ctx.font = "600 11px system-ui";
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillText("Write path: none", c.x + 12, c.y + 72);
+    ctx.fillText("Can see: temperatures,", c.x + 12, c.y + 92);
+    ctx.fillText("alarms, logs (read only)", c.x + 12, c.y + 108);
+  }
+
+  function drawTech() {
+    const t = S.tech;
+    ctx.save();
+    ctx.globalAlpha = t.opacity;
+    ctx.translate(t.x, H - 14);
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.beginPath(); ctx.ellipse(0, 4, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#22c55e";
+    rr(-8, -30, 16, 24, 5); ctx.fill();
+    ctx.fillStyle = "#f8fafc";
+    ctx.beginPath(); ctx.arc(0, -38, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = t.press > 0.5 ? "#22c55e" : "#334155";
+    rr(10, -22, 12, 14, 3); ctx.fill();
+    ctx.fillStyle = "#86efac";
+    ctx.font = "700 10px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText("LOCAL TECH", 0, -52);
+    ctx.restore();
+  }
+
+  function draw(L) {
+    ctx.clearRect(0, 0, W, H);
+
+    ctx.strokeStyle = "rgba(148,163,184,0.06)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x < W; x += 36) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y < H; y += 36) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+    // Unit <-> guard lanes: telemetry (upper) and command (lower).
+    L.units.forEach((r, i) => {
+      const readY = r.y + r.h * 0.35;
+      const cmdY = r.y + r.h * 0.72;
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = i === S.sel ? "#24527a" : "#1d3557";
+      ctx.beginPath(); ctx.moveTo(r.x + r.w, readY); ctx.lineTo(L.guard.x, readY); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(L.guard.x, cmdY); ctx.lineTo(r.x + r.w, cmdY); ctx.stroke();
+    });
+
+    // Guard -> cloud: solid telemetry lane, dashed blocked write lane.
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "#1d3557";
+    ctx.beginPath(); ctx.moveTo(L.guard.x + L.guard.w, L.cloudReadY); ctx.lineTo(L.cloud.x, L.cloudReadY); ctx.stroke();
+    ctx.save();
+    ctx.setLineDash([6, 6]);
+    ctx.strokeStyle = S.glow.diode > 0.05 ? "#ef4444" : "#7f1d1d";
+    ctx.beginPath(); ctx.moveTo(L.guard.x + L.guard.w, L.cloudWriteY); ctx.lineTo(L.cloud.x, L.cloudWriteY); ctx.stroke();
+    ctx.restore();
+
+    // One-way diode wall.
+    ctx.strokeStyle = S.glow.diode > 0.05 ? "#ef4444" : "#f59e0b";
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(L.wallX, L.cloud.y + 12); ctx.lineTo(L.wallX, L.cloud.y + L.cloud.h - 12); ctx.stroke();
+    ctx.fillStyle = "#fbbf24";
+    ctx.font = "700 10px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText("1-WAY", L.wallX, L.cloud.y + L.cloud.h + 14);
+    ctx.textAlign = "left";
+
+    L.units.forEach((r, i) => drawUnit(r, i === S.sel));
+    drawGuard(L.guard);
+    drawCloud(L.cloud);
+
+    if (S.tech.visible) drawTech();
+
+    for (const p of S.packets) {
+      const pos = along(p.points, p.t);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(pos.x, pos.y, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#050a14";
+      ctx.font = "800 9px system-ui";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(p.label, pos.x, pos.y);
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
+    }
+
+    for (const p of S.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.opacity);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawSpark() {
+    const u = U();
+    const w = spark.clientWidth, h = spark.clientHeight;
+    sctx.clearRect(0, 0, w, h);
+    const lo = u.min - 3, hi = Math.max(u.max, u.setpoint) + HIGH_MARGIN + 2;
+    const yOf = v => 6 + (1 - (v - lo) / (hi - lo)) * (h - 12);
+    // Allowed band for this unit.
+    sctx.fillStyle = "rgba(34,197,94,0.10)";
+    sctx.fillRect(0, yOf(u.max), w, yOf(u.min) - yOf(u.max));
+    // Setpoint.
+    sctx.setLineDash([4, 4]);
+    sctx.strokeStyle = "#a78bfa";
+    sctx.lineWidth = 1;
+    sctx.beginPath(); sctx.moveTo(0, yOf(u.setpoint)); sctx.lineTo(w, yOf(u.setpoint)); sctx.stroke();
+    sctx.setLineDash([]);
+    // Temperature history.
+    sctx.strokeStyle = "#38bdf8";
+    sctx.lineWidth = 2;
+    sctx.beginPath();
+    u.history.forEach((v, i) => {
+      const x = (i / (u.history.length - 1)) * w;
+      if (i === 0) sctx.moveTo(x, yOf(v)); else sctx.lineTo(x, yOf(v));
+    });
+    sctx.stroke();
+  }
+
+  // ---------- Main loop ----------
+  function frame() {
+    S.tick++;
+    S.units.forEach(stepUnit);
+    if (S.tick % 30 === 0) {
+      S.units.forEach(u => {
+        u.history.push(u.temp);
+        if (u.history.length > 90) u.history.shift();
+      });
+    }
+    if (S.tick % 12 === 0) updateHud();
+    draw(layout());
+    drawSpark();
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Guided tour (cancellable) ----------
+  async function guidedTour() {
+    resetSim();
+    const token = ++S.tourToken;
+    const step = async (ms, fn) => {
+      await sleep(ms);
+      if (token !== S.tourToken) throw CANCEL;
+      await fn();
+    };
+    try {
+      await step(300, () => { selectUnit(0); sendTelemetry(); });
+      await step(1400, cloudWriteAttempt);
+      await step(1400, () => {
+        $("cmdAction").value = "SET_SETPOINT";
+        $("cmdVal").value = "-18";
+        return technicianAuthorize("SET_SETPOINT", "-18");
+      });
+      await step(2200, replayAttack);
+      await step(2600, swapAttack);
+      await step(2600, () => { selectUnit(2); toggleDoor(); });
+      await step(3000, () => { selectUnit(2); toggleDoor(); });
+      await step(1200, tamperLog);
+    } catch (e) {
+      if (e !== CANCEL) throw e;
+    }
+  }
+
+  // ---------- Reset ----------
+  function resetSim() {
+    S.tourToken++;
+    S.busy = false;
+    if (animeOK) anime.remove([S.tech, S.glow, ...S.packets, ...S.particles]);
+    S.units = UNIT_DEFS.map(makeUnit);
+    S.sel = 0;
+    S.packets = [];
+    S.particles = [];
+    S.tech = { visible: false, x: 0, opacity: 0, press: 0 };
+    S.glow = { ctrl: 0, guard: 0, diode: 0 };
+    if (S.attackTimer) { clearInterval(S.attackTimer); S.attackTimer = null; }
+    $("chkWaves").checked = false;
+    document.querySelectorAll(".unit-btn").forEach((b, j) => b.setAttribute("aria-pressed", String(j === 0)));
+    enqueue(() => {
+      S.chain = [];
+      S.chainStatus = { ok: true, at: null };
+      renderChain();
+    });
+    logEvent("GENESIS", "simulation reset: three units at their setpoints", "ok");
+    updateHud();
+    say("Ready. Three units hold their setpoints. The remote write path is physically absent.", "SIM v0.4", "var(--cyan)");
+  }
+
+  // ---------- Wiring ----------
+  document.querySelectorAll(".unit-btn").forEach((b, i) => b.addEventListener("click", () => selectUnit(i)));
+  $("btnTour").addEventListener("click", guidedTour);
+  $("btnTelemetry").addEventListener("click", sendTelemetry);
+  $("btnAttack").addEventListener("click", cloudWriteAttempt);
+  $("btnAuth").addEventListener("click", () => technicianAuthorize($("cmdAction").value, $("cmdVal").value));
+  $("btnReplay").addEventListener("click", replayAttack);
+  $("btnSwap").addEventListener("click", swapAttack);
+  $("btnMistype").addEventListener("click", () => technicianAuthorize($("cmdAction").value, $("cmdVal").value, true));
+  $("btnDoor").addEventListener("click", toggleDoor);
+  $("btnAdmin").addEventListener("click", adminReset);
+  $("btnVerify").addEventListener("click", verifyLog);
+  $("btnTamper").addEventListener("click", tamperLog);
+  $("btnReset").addEventListener("click", resetSim);
+  $("chkPower").addEventListener("change", onPowerChange);
+  $("chkCloud").addEventListener("change", onCloudChange);
+  $("chkWaves").addEventListener("change", updateWaves);
+
+  if (animeOK) {
+    document.querySelectorAll("button").forEach(b => {
+      b.addEventListener("pointerdown", () => anime({ targets: b, scale: [1, 0.96, 1], duration: 250, easing: "easeOutQuad" }));
+    });
+  }
+
+  resize();
+  resetSim();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html> 
